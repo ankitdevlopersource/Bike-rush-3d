@@ -3,35 +3,43 @@ apply plugin: 'com.android.application'
 
 def keystorePropertiesFile = rootProject.file("keystore.properties")
 def keystoreProperties = new Properties()
+
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
+// Release signing configuration
 def releaseStorePath = keystoreProperties['storeFile'] ?: System.getenv('ANDROID_KEYSTORE_PATH')
 def releaseStorePassword = keystoreProperties['storePassword'] ?: System.getenv('ANDROID_KEYSTORE_PASS')
 def releaseKeyAlias = keystoreProperties['keyAlias'] ?: System.getenv('ANDROID_KEY_ALIAS')
 def releaseKeyPassword = keystoreProperties['keyPassword'] ?: System.getenv('ANDROID_KEY_PASS')
 
 def releaseStoreFile = releaseStorePath ? rootProject.file(releaseStorePath) : null
-def hasReleaseSigning = Boolean.valueOf(
+
+def hasReleaseSigning =
     releaseStoreFile != null &&
     releaseStoreFile.exists() &&
-    releaseStorePassword?.trim() &&
-    releaseKeyAlias?.trim() &&
-    releaseKeyPassword?.trim()
-)
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null &&
+    releaseStorePassword.toString().trim() &&
+    releaseKeyAlias.toString().trim() &&
+    releaseKeyPassword.toString().trim()
 
 def requireSignedRelease = project.hasProperty('requireSignedRelease') &&
     project.property('requireSignedRelease').toString().toBoolean()
 
 if (requireSignedRelease && !hasReleaseSigning) {
     throw new GradleException(
-        "Signed release build required (-PrequireSignedRelease=true), but release keystore " +
-        "credentials or keystore file are missing. Provide android/keystore.properties locally " +
-        "or configure GitHub Secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS, " +
-        "ANDROID_KEY_ALIAS, ANDROID_KEY_PASS)."
+        "Signed release build required, but release keystore credentials or file are missing. " +
+        "Check GitHub Secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS, " +
+        "ANDROID_KEY_ALIAS, ANDROID_KEY_PASS."
     )
 }
+
+// Automatic version configuration
+def appVersionCode = System.getenv("APP_VERSION_CODE") ?: "2"
+def appVersionName = System.getenv("APP_VERSION_NAME") ?: "2.0.0"
 
 android {
     namespace "com.bikerush3d.game"
@@ -42,9 +50,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
 
-        // Automatic version from GitHub Release tag
-        versionCode (System.getenv("APP_VERSION_CODE") ?: "2").toInteger()
-        versionName System.getenv("APP_VERSION_NAME") ?: "2.0.0"
+        versionCode appVersionCode.toString().toInteger()
+        versionName appVersionName.toString()
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
