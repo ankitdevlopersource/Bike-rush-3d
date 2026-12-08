@@ -2,12 +2,11 @@
 name: Build Android APK & AAB (Bike Rush 3D)
 
 on:
-  workflow_dispatch:
-  push:
-    branches: [ main, master ]
+  release:
+    types: [published]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-android:
@@ -16,6 +15,44 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Generate Automatic App Version
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$RELEASE_TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::Invalid release tag. Use format v2.0.1"
+            exit 1
+          fi
+
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+
+          if (( MINOR >= 1000 || PATCH >= 1000 )); then
+            echo "::error::Minor and patch versions must be below 1000."
+            exit 1
+          fi
+
+          VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+
+          if (( VERSION_CODE < 1 || VERSION_CODE > 2100000000 )); then
+            echo "::error::Generated Android versionCode is out of supported range."
+            exit 1
+          fi
+
+          VERSION_NAME="${MAJOR}.${MINOR}.${PATCH}"
+
+          echo "APP_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+
+          echo "App Version: $VERSION_NAME"
+          echo "Version Code: $VERSION_CODE"
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -88,6 +125,8 @@ jobs:
           java -version
 
           echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "APP_VERSION_NAME=$APP_VERSION_NAME"
+          echo "APP_VERSION_CODE=$APP_VERSION_CODE"
 
           ls -d "$ANDROID_HOME/platforms/android-35"
           ls -d "$ANDROID_HOME/build-tools/35.0.0"
@@ -187,6 +226,7 @@ jobs:
           chmod 600 keystore.properties
 
           echo "Building signed Release APK and AAB..."
+          echo "Version: $APP_VERSION_NAME ($APP_VERSION_CODE)"
 
           ./gradlew assembleRelease bundleRelease \
             -PrequireSignedRelease=true \
@@ -258,7 +298,7 @@ jobs:
           rm -f android/app/release.keystore
           rm -f android/keystore.properties
 
-      - name: Upload Signed Release APK & Play Store AAB
+      - name: Upload Signed Release APK & Play Store AAB as Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: bike-rush-3d-signed-release
@@ -266,3 +306,17 @@ jobs:
             android/app/build/outputs/apk/release/app-release.apk
             android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
+
+      - name: Upload APK & AAB to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+
+          gh release upload "$RELEASE_TAG" \
+            android/app/build/outputs/apk/release/app-release.apk \
+            android/app/build/outputs/bundle/release/app-release.aab \
+            --clobber
+
+          echo "APK and AAB uploaded to GitHub Release."
