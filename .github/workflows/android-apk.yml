@@ -1,4 +1,4 @@
-name: Build Android APK (Bike Rush 3D)
+name: Build Android APK & AAB (Bike Rush 3D)
 
 on:
   workflow_dispatch:
@@ -74,7 +74,7 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Run lint, unit tests, Vite build & asset manifest check
+      - name: Run lint, unit tests, Vite build & Capacitor sync
         run: |
           bun run lint
           bunx tsx --test src/game/logic.test.ts
@@ -82,33 +82,108 @@ jobs:
           bun run verify:assets
           bunx cap sync android
 
-      - name: Build Debug APK
+      - name: Build & verify Debug APK
         working-directory: android
         run: |
           chmod +x ./gradlew
           ./gradlew assembleDebug --no-daemon
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Build Release APK (signed if keystore secrets provided)
-        working-directory: android
-        run: |
-          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > app/release.keystore
-            printf "storeFile=app/release.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n" \
-              "${{ secrets.ANDROID_KEYSTORE_PASS }}" \
-              "${{ secrets.ANDROID_KEY_ALIAS }}" \
-              "${{ secrets.ANDROID_KEY_PASS }}" > keystore.properties
-          fi
-          ./gradlew assembleRelease --no-daemon
-
-      - name: Verify APK artifacts exist
-        run: |
-          ls -lh android/app/build/outputs/apk/debug/app-debug.apk
-          ls -lh android/app/build/outputs/apk/release/*.apk
-
-      - name: Upload APK Artifacts
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: bike-rush-3d-apks
+          name: bike-rush-3d-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Validate GitHub Release Signing Secrets
+        shell: bash
+        env:
+          HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS != '' }}
+          HAS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          HAS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS != '' }}
+        run: |
+          missing=()
+          [ "$HAS_KEYSTORE" = "true" ] || missing+=("ANDROID_KEYSTORE_BASE64")
+          [ "$HAS_STORE_PASS" = "true" ] || missing+=("ANDROID_KEYSTORE_PASS")
+          [ "$HAS_KEY_ALIAS" = "true" ] || missing+=("ANDROID_KEY_ALIAS")
+          [ "$HAS_KEY_PASS" = "true" ] || missing+=("ANDROID_KEY_PASS")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Missing required GitHub Actions release signing secrets: ${missing[*]}"
+            echo "Add them in GitHub -> Repository Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Decode keystore & build signed Release APK + Play Store AAB
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          set -e
+          printf "%s" "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > app/release.keystore
+          chmod 600 app/release.keystore
+
+          keytool -list -keystore app/release.keystore -alias "$ANDROID_KEY_ALIAS" -storepass "$ANDROID_KEYSTORE_PASS" > /dev/null
+
+          {
+            printf "storeFile=app/release.keystore\n"
+            printf "storePassword=%s\n" "$ANDROID_KEYSTORE_PASS"
+            printf "keyAlias=%s\n" "$ANDROID_KEY_ALIAS"
+            printf "keyPassword=%s\n" "$ANDROID_KEY_PASS"
+          } > keystore.properties
+          chmod 600 keystore.properties
+
+          ./gradlew assembleRelease bundleRelease -PrequireSignedRelease=true --no-daemon
+
+      - name: Verify signed Release APK & Play Store AAB
+        shell: bash
+        run: |
+          set -e
+          RELEASE_APK="android/app/build/outputs/apk/release/app-release.apk"
+          RELEASE_AAB="android/app/build/outputs/bundle/release/app-release.aab"
+
+          test -f "$RELEASE_APK"
+          test ! -f "android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -f "$RELEASE_AAB"
+
+          echo "=== Verifying Release APK Signature ==="
+          APK_SIG_OUT=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$RELEASE_APK")
+          echo "$APK_SIG_OUT"
+          if echo "$APK_SIG_OUT" | grep -qi "Android Debug"; then
+            echo "::error::Release APK must not be signed with the Android Debug certificate."
+            exit 1
+          fi
+
+          if [ -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]; then
+            echo "=== Release APK Package & Label Check ==="
+            "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$RELEASE_APK" | grep -E "^(package:|application-label|application-debuggable)" || true
+          fi
+
+          echo "=== Verifying Play Store AAB Signature ==="
+          AAB_SIG_OUT=$(jarsigner -verify -verbose -certs "$RELEASE_AAB")
+          echo "$AAB_SIG_OUT" | tail -n 12
+          echo "$AAB_SIG_OUT" | grep -q "jar verified."
+          if echo "$AAB_SIG_OUT" | grep -qi "Android Debug"; then
+            echo "::error::Release AAB must not be signed with the Android Debug certificate."
+            exit 1
+          fi
+
+          ls -lh "$RELEASE_APK" "$RELEASE_AAB"
+
+      - name: Clean up temporary signing credentials
+        if: always()
+        run: |
+          rm -f android/app/release.keystore android/keystore.properties
+
+      - name: Upload Signed Release APK & Play Store AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: bike-rush-3d-signed-release
           path: |
-            android/app/build/outputs/apk/debug/app-debug.apk
-            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error

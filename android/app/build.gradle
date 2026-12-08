@@ -6,6 +6,31 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
+def releaseStorePath = keystoreProperties['storeFile'] ?: System.getenv('ANDROID_KEYSTORE_PATH')
+def releaseStorePassword = keystoreProperties['storePassword'] ?: System.getenv('ANDROID_KEYSTORE_PASS')
+def releaseKeyAlias = keystoreProperties['keyAlias'] ?: System.getenv('ANDROID_KEY_ALIAS')
+def releaseKeyPassword = keystoreProperties['keyPassword'] ?: System.getenv('ANDROID_KEY_PASS')
+
+def releaseStoreFile = releaseStorePath ? rootProject.file(releaseStorePath) : null
+def hasReleaseSigning = Boolean.valueOf(
+    releaseStoreFile != null &&
+    releaseStoreFile.exists() &&
+    releaseStorePassword?.trim() &&
+    releaseKeyAlias?.trim() &&
+    releaseKeyPassword?.trim()
+)
+def requireSignedRelease = project.hasProperty('requireSignedRelease') &&
+    project.property('requireSignedRelease').toString().toBoolean()
+
+if (requireSignedRelease && !hasReleaseSigning) {
+    throw new GradleException(
+        "Signed release build required (-PrequireSignedRelease=true), but release keystore " +
+        "credentials or keystore file are missing. Provide android/keystore.properties locally " +
+        "or configure GitHub Secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS, " +
+        "ANDROID_KEY_ALIAS, ANDROID_KEY_PASS)."
+    )
+}
+
 android {
     namespace "com.bikerush3d.game"
     compileSdk rootProject.ext.compileSdkVersion
@@ -24,11 +49,11 @@ android {
     }
     signingConfigs {
         release {
-            if (keystorePropertiesFile.exists()) {
-                storeFile rootProject.file(keystoreProperties['storeFile'])
-                storePassword keystoreProperties['storePassword']
-                keyAlias keystoreProperties['keyAlias']
-                keyPassword keystoreProperties['keyPassword']
+            if (hasReleaseSigning) {
+                storeFile releaseStoreFile
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
             }
         }
     }
@@ -36,9 +61,20 @@ android {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-            if (keystorePropertiesFile.exists()) {
+            if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
             }
+        }
+    }
+    bundle {
+        language {
+            enableSplit = false
+        }
+        density {
+            enableSplit = true
+        }
+        abi {
+            enableSplit = true
         }
     }
 }

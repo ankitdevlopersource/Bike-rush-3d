@@ -906,6 +906,21 @@ export const TitleAndMenus: React.FC<TitleAndMenusProps> = ({
             </div>
           )}
 
+          <div
+            data-testid="publisher-info-card"
+            className="flex items-center justify-between rounded-xl border border-white/10 bg-slate-900 p-4"
+          >
+            <div>
+              <div className="font-semibold text-white">Developer &amp; Publisher</div>
+              <div className="text-xs text-slate-400">
+                BIKE RUSH 3D · v2.0.0 · com.bikerush3d.game
+              </div>
+            </div>
+            <span className="rounded-lg border border-amber-400/30 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-300">
+              Ankit Yadav
+            </span>
+          </div>
+
           <div className="rounded-xl border border-rose-500/30 bg-slate-900 p-4">
             <div className="flex items-center justify-between gap-3">
               <div>

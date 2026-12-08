@@ -2,6 +2,7 @@
   "name": "react-example",
   "private": true,
   "version": "0.0.0",
+  "author": "Ankit Yadav",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -11,7 +12,8 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "verify:assets": "node scripts/verify-assets.mjs",
-    "android:sync": "vite build && node scripts/verify-assets.mjs && cap sync android"
+    "android:sync": "vite build && node scripts/verify-assets.mjs && cap sync android",
+    "android:bundle": "vite build && node scripts/verify-assets.mjs && cap sync android"
   },
   "dependencies": {
     "@capacitor/android": "^7.4.0",

@@ -2,6 +2,8 @@
 <resources>
     <string name="app_name">Bike Rush 3D</string>
     <string name="title_activity_main">Bike Rush 3D</string>
+    <string name="developer_name">Ankit Yadav</string>
+    <string name="publisher_name">Ankit Yadav</string>
     <string name="package_name">com.bikerush3d.game</string>
     <string name="custom_url_scheme">com.bikerush3d.game</string>
 </resources>

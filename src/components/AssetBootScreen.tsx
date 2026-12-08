@@ -28,6 +28,9 @@ export const AssetBootScreen: React.FC<AssetBootScreenProps> = ({
           <div className="mt-1 text-xs font-semibold uppercase tracking-widest text-slate-400">
             Offline Asset & Resource Initialization
           </div>
+          <div className="mt-1 text-[11px] font-medium text-slate-500">
+            Published by Ankit Yadav
+          </div>
         </div>
 
         <div className="space-y-2">
