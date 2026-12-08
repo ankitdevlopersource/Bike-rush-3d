@@ -1,3 +1,4 @@
+
 apply plugin: 'com.android.application'
 
 def keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -19,6 +20,7 @@ def hasReleaseSigning = Boolean.valueOf(
     releaseKeyAlias?.trim() &&
     releaseKeyPassword?.trim()
 )
+
 def requireSignedRelease = project.hasProperty('requireSignedRelease') &&
     project.property('requireSignedRelease').toString().toBoolean()
 
@@ -34,19 +36,23 @@ if (requireSignedRelease && !hasReleaseSigning) {
 android {
     namespace "com.bikerush3d.game"
     compileSdk rootProject.ext.compileSdkVersion
+
     defaultConfig {
         applicationId "com.bikerush3d.game"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "2.0.0"
+
+        // Automatic version from GitHub Release tag
+        versionCode (System.getenv("APP_VERSION_CODE") ?: "2").toInteger()
+        versionName System.getenv("APP_VERSION_NAME") ?: "2.0.0"
+
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+
         aaptOptions {
-             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
-             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
-            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+            ignoreAssetsPattern '!.svn:!.git:!.ds_store:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+
     signingConfigs {
         release {
             if (hasReleaseSigning) {
@@ -57,15 +63,18 @@ android {
             }
         }
     }
+
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+
             if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
             }
         }
     }
+
     bundle {
         language {
             enableSplit = false
@@ -80,7 +89,7 @@ android {
 }
 
 repositories {
-    flatDir{
+    flatDir {
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
 }
