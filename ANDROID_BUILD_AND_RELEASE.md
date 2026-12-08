@@ -9,12 +9,12 @@ This project is pre-configured with **Capacitor Android** (`capacitor.config.jso
 From the project root:
 
 ```bash
-npm install
-npx tsx --test src/game/logic.test.ts
-npm run android:sync
+bun install --frozen-lockfile
+bunx tsx --test src/game/logic.test.ts
+bun run android:sync
 ```
 
-`npm run android:sync` builds `dist/`, verifies every bundled asset & ensures zero external CDN or AI API calls remain (`scripts/verify-assets.mjs`), and copies all resources into `android/app/src/main/assets/public/`.
+`bun run android:sync` builds `dist/`, verifies every bundled asset & ensures zero external CDN or AI API calls remain (`scripts/verify-assets.mjs`), and copies all resources into `android/app/src/main/assets/public/`.
 
 ---
 
