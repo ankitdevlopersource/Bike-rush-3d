@@ -1,0 +1,6 @@
+{
+  "name": "Bike Rush 3D",
+  "description": "High-speed 3D motorcycle racing game with 6 distinct tracks, 30 career levels, 5 upgradeable bikes, AI racers, traffic, and responsive mobile touch controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
